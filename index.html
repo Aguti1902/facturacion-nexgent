@@ -390,25 +390,46 @@ function buildPdf(d){
     lines.filter(Boolean).forEach((s,i)=>{col(DARK);font(i===0?"bold":"normal",i?9:10);doc.text(String(s),x,Y(y-20-i*13));});};
   block(L,"EMISOR",[c.name,c.address,c.city,c.cif?"CIF: "+c.cif:"",[c.phone,c.email].filter(Boolean).join(" · ")]);
   const cl=d.client||{};block(W/2+20,"CLIENTE",[cl.name,cl.address,cl.city,cl.cif?"CIF: "+cl.cif:""]);
-  let y=H-340;const cx={p:300,u:345,s:415,v:458};
-  fill(DARK);doc.roundedRect(L,Y(y+17),R-L,26,5,5,"F");col([255,255,255]);font("bold",7.5);
-  doc.text("CONCEPTO",L+12,Y(y));doc.text("PRECIO",cx.p,Y(y),{align:"right"});doc.text("UDS.",cx.u,Y(y),{align:"center"});doc.text("SUBTOTAL",cx.s,Y(y),{align:"right"});doc.text("IVA",cx.v,Y(y),{align:"center"});doc.text("TOTAL",R-12,Y(y),{align:"right"});
-  y-=34;(d.items||[]).forEach((it,i)=>{const h=it.note?40:30;const b=r2(it.price*it.qty);
-    if(i%2===1){fill([247,248,246]);doc.rect(L,Y(y+18),R-L,h,"F");}
-    col(DARK);font("bold",9.5);doc.text(String(it.concept||""),L+12,Y(y));if(it.note){col(GREY);font("normal",8);doc.text(String(it.note),L+12,Y(y-13));}
+  const cx={p:300,u:345,s:415,v:458},CW=cx.p-60-(L+12),BOT=72; // BOT: no se escribe por debajo de aquí (pie de página)
+  const head=y=>{fill(DARK);doc.roundedRect(L,Y(y+17),R-L,26,5,5,"F");col([255,255,255]);font("bold",7.5);
+    doc.text("CONCEPTO",L+12,Y(y));doc.text("PRECIO",cx.p,Y(y),{align:"right"});doc.text("UDS.",cx.u,Y(y),{align:"center"});doc.text("SUBTOTAL",cx.s,Y(y),{align:"right"});doc.text("IVA",cx.v,Y(y),{align:"center"});doc.text("TOTAL",R-12,Y(y),{align:"right"});};
+  const newPage=()=>{doc.addPage();fill(DARK);doc.rect(0,0,W,10,"F");fill(TEAL);doc.rect(0,10,W*.35,4,"F");col(GREY);font("normal",9);doc.text(`Factura ${d.number} (continuación)`,L,Y(H-40));return H-70;};
+  const rows=[["Base imponible",t.base],["IVA",t.iva]];if(t.irpf)rows.push([`Retención IRPF (${d.irpf}%)`,-t.irpf]);
+  const TX=W/2+30,LW=TX-L-20;
+  font("normal",8.5);const nls=d.notes?doc.splitTextToSize(d.notes,R-L):[];const pay=doc.splitTextToSize(`Pago por transferencia bancaria antes del ${fdate(d.due)} al siguiente número de cuenta:`,LW-28);
+  const payH=38+pay.length*11+16;
+  const rightH=18+rows.length*20+12+34,leftH=24+payH;
+  const need=Math.max(rightH,leftH)+(nls.length?nls.length*12+24:0)+10; // totales a la derecha, condiciones a la izquierda, notas debajo
+  const rowH=(it,pad,min)=>{font("bold",9.5);const a=doc.splitTextToSize(String(it.concept||""),CW).length;font("normal",8);const n=it.note?doc.splitTextToSize(String(it.note),CW).length:0;return Math.max(min,a*12+n*10+pad);};
+  const items=d.items||[];const start=H-322-34;
+  // si con filas normales no cabe todo en una página, se compactan las filas; si aun así no cabe, se pasa a varias páginas
+  const fits=(pad,min)=>start-items.reduce((s,it)=>s+rowH(it,pad,min),0)-need>=BOT;
+  const [PAD,MIN]=fits(18,30)?[18,30]:[10,22];
+  let y=H-322;head(y);y-=34;
+  items.forEach((it,i)=>{const b=r2(it.price*it.qty);
+    font("bold",9.5);const cl1=doc.splitTextToSize(String(it.concept||""),CW);font("normal",8);const nl=it.note?doc.splitTextToSize(String(it.note),CW):[];
+    const h=rowH(it,PAD,MIN);
+    if(y-h<BOT){y=newPage();head(y);y-=34;}
+    if(i%2===1){fill([247,248,246]);doc.rect(L,Y(y+(PAD===18?18:13)),R-L,h,"F");}
+    col(DARK);font("bold",9.5);doc.text(cl1,L+12,Y(y));if(nl.length){col(GREY);font("normal",8);doc.text(nl,L+12,Y(y-cl1.length*12-1));}
     col(DARK);font("normal",9);doc.text(eurP(it.price),cx.p,Y(y),{align:"right"});doc.text(String(it.qty),cx.u,Y(y),{align:"center"});doc.text(eurP(b),cx.s,Y(y),{align:"right"});doc.text((+it.vat)+"%",cx.v,Y(y),{align:"center"});
     font("bold",9);doc.text(eurP(r2(b*(1+(+it.vat)/100))),R-12,Y(y),{align:"right"});y-=h;});
-  doc.setDrawColor(227,229,224);doc.setLineWidth(1);doc.line(L,Y(y+12),R,Y(y+12));
-  y-=18;const TX=W/2+30;const rows=[["Base imponible",t.base],["IVA",t.iva]];if(t.irpf)rows.push([`Retención IRPF (${d.irpf}%)`,-t.irpf]);
-  rows.forEach(([k,v])=>{col(GREY);font("normal",9.5);doc.text(k,TX+12,Y(y));col(DARK);font("bold",9.5);doc.text(eurP(v),R-12,Y(y),{align:"right"});y-=20;});
-  y-=12;fill(TEAL);doc.roundedRect(TX,Y(y+18),R-TX,34,6,6,"F");col(DARK);font("bold",11);doc.text("TOTAL",TX+12,Y(y-3));font("bold",15);doc.text(eurP(t.total),R-12,Y(y-4),{align:"right"});
-  y-=60;if(d.notes){col(GREY);font("normal",8.5);const ls=doc.splitTextToSize(d.notes,R-L);doc.text(ls,L,Y(y));y-=ls.length*12+14;}
-  y-=15;fill(TL);doc.roundedRect(L,Y(y+22),R-L,62,6,6,"F");fill(TEAL);doc.rect(L,Y(y+22),4,62,"F");
-  col(DARK);font("bold",9.5);doc.text("Condiciones de pago",L+16,Y(y+4));col(GREY);font("normal",8.5);doc.text(`Pago por transferencia bancaria antes del ${fdate(d.due)} al siguiente número de cuenta:`,L+16,Y(y-11));
-  col(DARK);font("bold",10.5);doc.text((c.iban||"").replace(/\s/g,"").replace(/(.{4})/g,"$1 ").trim(),L+16,Y(y-28));
-  col(DARK);font("bold",11);doc.text(c.thanks||"Gracias por confiar en NexGent.",L,Y(120));
-  fill(DARK);doc.rect(0,H-48,W,48,"F");fill(TEAL);doc.rect(W*.65,H-51,W*.35,3,"F");col([255,255,255]);font("normal",7.5);
-  doc.text(`${d.number} · ${eurP(t.total)} · Vencimiento ${fdate(d.due)}`,L,Y(20));doc.text([c.web,c.email].filter(Boolean).join(" · "),W/2+30,Y(20),{align:"center"});doc.text("Pág. 1 de 1",R,Y(20),{align:"right"});
+  doc.setDrawColor(227,229,224);doc.setLineWidth(1);doc.line(L,Y(y+(PAD===18?12:7)),R,Y(y+(PAD===18?12:7)));
+  if(y-need<BOT){y=newPage();}
+  const top=y-18;
+  // derecha: totales
+  let yr=top;rows.forEach(([k,v])=>{col(GREY);font("normal",9.5);doc.text(k,TX+12,Y(yr));col(DARK);font("bold",9.5);doc.text(eurP(v),R-12,Y(yr),{align:"right"});yr-=20;});
+  yr-=12;fill(TEAL);doc.roundedRect(TX,Y(yr+18),R-TX,34,6,6,"F");col(DARK);font("bold",11);doc.text("TOTAL",TX+12,Y(yr-3));font("bold",15);doc.text(eurP(t.total),R-12,Y(yr-4),{align:"right"});
+  // izquierda: gracias + condiciones de pago
+  col(DARK);font("bold",11);doc.text(c.thanks||"Gracias por confiar en NexGent.",L,Y(top));
+  const by=top-24;fill(TL);doc.roundedRect(L,Y(by),LW,payH,6,6,"F");fill(TEAL);doc.rect(L,Y(by),4,payH,"F");
+  col(DARK);font("bold",9.5);doc.text("Condiciones de pago",L+16,Y(by-18));col(GREY);font("normal",8.5);doc.text(pay,L+16,Y(by-33));
+  col(DARK);font("bold",10.5);doc.text((c.iban||"").replace(/\s/g,"").replace(/(.{4})/g,"$1 ").trim(),L+16,Y(by-33-pay.length*11-8));
+  y=top-Math.max(rightH,leftH)-6;
+  if(nls.length){col(GREY);font("normal",8.5);doc.text(nls,L,Y(y));}
+  const np=doc.getNumberOfPages();
+  for(let p=1;p<=np;p++){doc.setPage(p);fill(DARK);doc.rect(0,H-48,W,48,"F");fill(TEAL);doc.rect(W*.65,H-51,W*.35,3,"F");col([255,255,255]);font("normal",7.5);
+    doc.text(`${d.number} · ${eurP(t.total)} · Vencimiento ${fdate(d.due)}`,L,Y(20));doc.text([c.web,c.email].filter(Boolean).join(" · "),W/2+30,Y(20),{align:"center"});doc.text(`Pág. ${p} de ${np}`,R,Y(20),{align:"right"});}
   doc.setProperties({title:`Factura ${d.number} - ${cl.name||""}`,author:c.name||""});
   return doc;
 }
