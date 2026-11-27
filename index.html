@@ -108,6 +108,7 @@ td .s{display:block;font-size:12px;color:var(--muted)}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:4px}
 tfoot td{font-weight:800;background:var(--surface-2);cursor:default}
 /* formularios */
+[hidden]{display:none!important}
 .drawer-bg{position:fixed;inset:0;background:rgba(10,11,9,.45);z-index:20;display:flex;justify-content:flex-end}
 .drawer{background:var(--bg);width:min(860px,100%);height:100%;overflow:auto;padding-block:22px 40px;padding-inline:clamp(16px,3vw,32px);display:flex;flex-direction:column;gap:18px;padding-top:calc(22px + env(safe-area-inset-top,0px))}
 .drawer .head{margin:0}
@@ -315,6 +316,32 @@ function vFacturas(){const list=S.invoices.filter(i=>inQ(i.date,S.y,S.q)).sort((
   :`<div class="empty"><b>No hay facturas en el T${S.q} ${S.y}</b>Pulsa «Nueva factura» para crear la primera, o cambia de trimestre.</div>`}</div>`;}
 function bFacturas(m){const n=$("#new",m);if(n)n.onclick=()=>openInvoice(null);m.querySelectorAll("[data-inv]").forEach(r=>r.onclick=()=>openInvoice(S.invoices.find(i=>i.id===r.dataset.inv)));}
 
+/* Panel del anexo en el editor de facturas */
+function annexPanel(d){const a=d.annex;
+  if(a&&(a.centros||[]).length){const t=annexTotals(a);return `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>Anexo de consumo</h2><p class="small muted" style="margin:4px 0 0">Se añade al PDF después de la factura${a.periodo?" · "+esc(a.periodo):""}.</p></div><div class="row"><button class="btn" id="ann_redo">Rehacer</button><button class="btn ghost" id="ann_del">Quitar anexo</button></div></div>
+   <p class="small" style="margin:0">${annFmt(a.centros.length)} centros · ${annFmt(t.msg)} mensajes · ${annFmt(t.rcgN)} recargas (${annFmt(t.rcg)} créditos) · ${annFmt(t.ll)} llamadas de voz${(a.altas||[]).length?" · "+a.altas.length+" altas":""}</p>
+   ${(a.altas||[]).length?`<p class="small muted" style="margin:0">${esc(a.altasTitulo||"Altas")}: ${a.altas.map(esc).join(", ")}</p>`:""}`;}
+  return `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>Anexo de consumo <span class="small muted" style="font-weight:400">(opcional)</span></h2><p class="small muted" style="margin:4px 0 0">Para facturas de recordatorios e IA de voz: detalle por centro, recargas y altas. En facturas de desarrollos o cambios de HelloSoft déjalo vacío.</p></div><button class="btn" id="ann_open">+ Añadir anexo</button></div>
+   <div id="ann_form" hidden><fieldset>
+    <div class="f w6"><label for="ann_mov">Movimientos de recordatorios (CSV de HelloSoft)</label><input id="ann_mov" type="file" accept=".csv,text/csv"></div>
+    <div class="f w6"><label for="ann_voz">Voz por centro (CSV de HelloSoft)</label><input id="ann_voz" type="file" accept=".csv,text/csv"></div>
+    <div class="f w6"><label for="ann_per">Periodo</label><input id="ann_per" placeholder="Noviembre 2026"></div>
+    <div class="f w6"><label for="ann_at">Título de las altas</label><input id="ann_at" placeholder="Altas para diciembre · Recordatorios + IA de voz"></div>
+    <div class="f w12"><label for="ann_alt">Altas (una por línea)</label><textarea id="ann_alt" placeholder="Guindalera&#10;Fuente del Berro"></textarea></div>
+   </fieldset><div class="row" style="margin-top:10px"><button class="btn primary" id="ann_go">Generar anexo</button><span class="small muted">Se guarda con la factura al pulsar Guardar.</span></div></div>`;}
+function bindAnnex(d,L,redraw){const q=s=>L.querySelector(s);
+  const del=q("#ann_del");if(del)del.onclick=()=>{delete d.annex;redraw();};
+  const redo=q("#ann_redo");if(redo)redo.onclick=()=>{const keep=d.annex;delete d.annex;redraw();const f=q("#ann_form");if(f)f.hidden=false;const o=q("#ann_open");if(o)o.hidden=true;q("#ann_per").value=keep.periodo||"";q("#ann_at").value=keep.altasTitulo||"";q("#ann_alt").value=(keep.altas||[]).join("\n");};
+  const op=q("#ann_open");if(op)op.onclick=()=>{q("#ann_form").hidden=false;op.hidden=true;
+    const m=new Date((d.date||today())+"T12:00:00");const mes=x=>x.toLocaleDateString("es-ES",{month:"long"});const nx=new Date(m);nx.setMonth(m.getMonth()+1);
+    if(!q("#ann_per").value)q("#ann_per").value=mes(m).replace(/^./,c=>c.toUpperCase())+" "+m.getFullYear();if(!q("#ann_at").value)q("#ann_at").value="Altas para "+mes(nx)+" · Recordatorios + IA de voz";};
+  const go=q("#ann_go");if(go)go.onclick=async()=>{const fm=q("#ann_mov").files[0],fv=q("#ann_voz").files[0];
+    if(!fm&&!fv){toast("Sube al menos uno de los dos CSV.");return;}
+    try{const [mov,voz]=await Promise.all([fm?fm.text():"",fv?fv.text():""]);
+      const a=buildAnnex({mov,voz,altas:q("#ann_alt").value,altasTitulo:q("#ann_at").value.trim(),periodo:q("#ann_per").value.trim()});
+      if(!a.centros.length){toast("No he encontrado datos de centros en esos CSV.");return;}
+      d.annex=a;redraw();toast("Anexo listo: "+a.centros.length+" centros. Descarga el PDF para verlo.");}
+    catch(e){toast("No se pudieron leer los CSV.");}};}
 function openInvoice(inv){
   const isNew=!inv;const c=S.company||{};
   const d=inv?JSON.parse(JSON.stringify(inv)):{id:uid(),number:nextNumber(),date:today(),due:addDays(today(),30),clientId:S.clients[0]?.id||"",client:S.clients[0]?{...S.clients[0]}:{},items:[{concept:"",note:"",price:0,qty:1,vat:21}],status:"pendiente",irpf:0,notes:""};
@@ -344,6 +371,7 @@ function openInvoice(inv){
    </div>
    <div class="panel" style="padding:16px"><fieldset><div class="f w12"><label for="i_notes">Nota en la factura (opcional)</label><textarea id="i_notes" placeholder="Aparece encima de las condiciones de pago">${esc(d.notes)}</textarea></div></fieldset>
     <p class="small muted" style="margin:10px 0 0">Se paga por transferencia a ${esc(c.iban||"la cuenta de Ajustes")}.</p></div>
+   <div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:10px" id="annz">${annexPanel(d)}</div>
    ${!isNew&&S.canWrite?`<div id="delz"><button class="btn danger" id="del">Eliminar factura</button></div>`:""}
    </div></div>`;
    bind();};
@@ -358,6 +386,7 @@ function openInvoice(inv){
    $("#add").onclick=()=>{read();d.items.push({concept:"",note:"",price:0,qty:1,vat:21});draw();};
    L.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{read();d.items.splice(+b.dataset.del,1);draw();});
    $("#pdf").onclick=async()=>{read();await savePdf(d);};
+   bindAnnex(d,L,()=>{read();draw();});
    $("#save").onclick=async()=>{read();
      if(!d.number||!d.date||!d.clientId){toast("Falta el número, la fecha o el cliente.");return;}
      if(S.invoices.some(x=>x.number===d.number&&x.id!==d.id)){toast("Ya existe una factura con el número "+d.number+".");return;}
@@ -372,6 +401,73 @@ function openInvoice(inv){
   };
   draw();
 }
+
+/* ANEXO-INICIO · Anexo de consumo opcional (recordatorios, recargas, IA de voz y altas) */
+function csvRows(text){text=String(text||"").replace(/^﻿/,"");const lines=text.split(/\r?\n/).filter(l=>l.trim());if(!lines.length)return [];
+  const sep=(lines[0].match(/;/g)||[]).length>=(lines[0].match(/,/g)||[]).length?";":",";
+  const split=l=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'&&l[i+1]==='"'){cur+='"';i++;}else if(ch==='"')q=false;else cur+=ch;}else if(ch==='"')q=true;else if(ch===sep){out.push(cur);cur="";}else cur+=ch;}out.push(cur);return out.map(s=>s.trim());};
+  const head=split(lines[0]).map(h=>h.toLowerCase());return lines.slice(1).map(l=>{const v=split(l);const o={};head.forEach((h,i)=>o[h]=v[i]??"");return o;});}
+const annNum=s=>{s=String(s??"").trim();if(!s)return 0;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return +s||0;};
+const annKey=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/^hello nails\s*/,"").replace(/[^a-z0-9]+/g," ").trim();
+const annShort=s=>String(s||"").replace(/^Hello Nails\s*/i,"").trim()||String(s||"");
+const annFmt=n=>String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,".");
+const annDec=n=>{const s=(Math.round((+n||0)*10)/10).toFixed(1).split(".");return s[0].replace(/\B(?=(\d{3})+(?!\d))/g,".")+","+s[1];};
+const pick=(o,...ks)=>{for(const k of ks){for(const h in o)if(h.startsWith(k))return o[h];}return "";};
+/* Lee los CSV exportados de HelloSoft y devuelve un resumen compacto que se guarda con la factura */
+function buildAnnex({mov,voz,altas,altasTitulo,periodo,ocultar}){
+  const C={};const get=n=>{const k=annKey(n);if(!k||/sede test/.test(k))return null;return C[k]||(C[k]={n:annShort(n),rec:0,resp:0,np:0,rcg:0,rcgN:0,ll:0,min:0});};
+  const recargas=[];let d0="",d1="";const iso=f=>{const m=String(f).match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?`${m[3]}-${m[2]}-${m[1]}`:"";};
+  for(const r of csvRows(mov)){const c=get(pick(r,"centro"));if(!c)continue;const t=pick(r,"movimiento").toLowerCase();const cr=annNum(pick(r,"cr"));const f=pick(r,"fecha");const di=iso(f);
+    if(di){if(!d0||di<d0)d0=di;if(!d1||di>d1)d1=di;}
+    if(t.startsWith("recordatorio"))c.rec+=-cr;else if(t.startsWith("respuesta"))c.resp+=-cr;else if(t.startsWith("no present"))c.np+=-cr;
+    else if(t.startsWith("recarga")){c.rcg+=cr;c.rcgN++;const by=pick(r,"hecho");recargas.push({f:String(f).slice(0,10),c:c.n,cr,por:/@/.test(by)?by:"Panel Hello Nails"});}}
+  let vozCentros=0;for(const r of csvRows(voz)){const c=get(pick(r,"centro"));if(!c)continue;c.ll+=annNum(pick(r,"llamadas"));c.min+=annNum(pick(r,"minutos usados"));c.ext=(c.ext||0)+annNum(pick(r,"importe extra"));}
+  const centros=Object.values(C).filter(c=>c.rec+c.resp+c.np+c.rcg+c.ll>0).sort((a,b)=>a.n.localeCompare(b.n,"es"));
+  centros.forEach(c=>{c.min=Math.round(c.min*100)/100;if(c.ll)vozCentros++;if(!c.ext)delete c.ext;});
+  const known=Object.keys(C);
+  const alt=String(altas||"").split(/\n|,/).map(s=>s.trim()).filter(Boolean).map(s=>{const k=annKey(s);const hit=known.filter(x=>x===k||x.includes(k)).sort((a,b)=>a.length-b.length)[0];
+    return hit?C[hit].n:s.replace(/\b\p{L}/gu,m=>m.toUpperCase());});
+  return {periodo:periodo||"",desde:d0,hasta:d1,centros,recargas:recargas.sort((a,b)=>iso(a.f).localeCompare(iso(b.f))),altas:[...new Set(alt)],altasTitulo:altasTitulo||"",vozCentros,ocultar:!!ocultar};
+}
+function annexTotals(a){const t={rec:0,resp:0,np:0,rcg:0,rcgN:0,ll:0,min:0};for(const c of a.centros||[])for(const k in t)t[k]+=+c[k]||0;t.msg=t.rec+t.resp+t.np;return t;}
+/* Dibuja el anexo en páginas nuevas, con el mismo estilo que la factura */
+function drawAnnex(doc,d,K){const a=d.annex;if(!a||!(a.centros||[]).length)return;
+  const {W,H,L,R,DARK,TEAL,TL,GREY,fill,col,font,Y}=K;const BOT=72;const t=annexTotals(a);
+  const page=()=>{doc.addPage();fill(DARK);doc.rect(0,0,W,10,"F");fill(TEAL);doc.rect(0,10,W*.35,4,"F");col(GREY);font("normal",9);doc.text(`Factura ${d.number} · Anexo de consumo`,L,Y(H-40));return H-70;};
+  const sec=(y,title,sub)=>{fill(TEAL);doc.rect(L,Y(y+10),3,12,"F");col(DARK);font("bold",11);doc.text(title,L+10,Y(y));if(sub){col(GREY);font("normal",8);doc.text(sub,R,Y(y),{align:"right"});}return y-20;};
+  let y=page();
+  col(DARK);font("bold",20);doc.text("ANEXO · DETALLE DE CONSUMO",L,Y(y-6));
+  col(GREY);font("normal",9.5);const per=[a.periodo,a.desde&&a.hasta?`del ${fdate(a.desde)} al ${fdate(a.hasta)}`:""].filter(Boolean).join(" · ");
+  doc.text(`Factura ${d.number}${per?" · "+per:""}`,L,Y(y-24));y-=50;
+  const kp=[["CENTROS CON ACTIVIDAD",annFmt(a.centros.length),""],["MENSAJES CONSUMIDOS",annFmt(t.msg),"1 mensaje = 1 crédito"],["RECARGAS",annFmt(t.rcgN),annFmt(t.rcg)+" créditos"],["LLAMADAS IA DE VOZ",annFmt(t.ll),annDec(t.min)+" min · "+annFmt(a.vozCentros||0)+" centros"]];
+  const bw=(R-L-30)/4;kp.forEach(([k,v,s],i)=>{const x=L+i*(bw+10);fill(i===1?DARK:TL);doc.roundedRect(x,Y(y),bw,52,6,6,"F");col(i===1?TEAL:GREY);font("bold",6.5);doc.text(k,x+10,Y(y-14));
+    col(i===1?[255,255,255]:DARK);font("bold",14);doc.text(v,x+10,Y(y-32));if(s){col(i===1?[200,220,222]:GREY);font("normal",7);doc.text(s,x+10,Y(y-44));}});
+  y-=72;
+  // Recargas
+  if((a.recargas||[]).length){y=sec(y,"Recargas del periodo",`${annFmt(t.rcgN)} recargas · ${annFmt(t.rcg)} créditos`);
+    const rx={f:L+10,c:L+80,cr:L+330,p:L+345};const rh=y2=>{fill(DARK);doc.roundedRect(L,Y(y2+12),R-L,20,4,4,"F");col([255,255,255]);font("bold",7);doc.text("FECHA",rx.f,Y(y2));doc.text("CENTRO",rx.c,Y(y2));doc.text("CRÉDITOS",rx.cr,Y(y2),{align:"right"});doc.text("SOLICITADA POR",rx.p,Y(y2));};
+    rh(y);y-=22;a.recargas.forEach((r,i)=>{if(y-14<BOT){y=page();rh(y);y-=22;}if(i%2){fill([247,248,246]);doc.rect(L,Y(y+9),R-L,14,"F");}
+      col(DARK);font("normal",8);doc.text(r.f,rx.f,Y(y));doc.text(doc.splitTextToSize(r.c,240)[0],rx.c,Y(y));font("bold",8);doc.text(annFmt(r.cr),rx.cr,Y(y),{align:"right"});col(GREY);font("normal",7.5);doc.text(doc.splitTextToSize(r.por,R-rx.p-6)[0],rx.p,Y(y));y-=14;});
+    y-=16;}
+  // Altas
+  if((a.altas||[]).length){const n=a.altas.length,rows=Math.ceil(n/2);const need=20+rows*16+40;if(y-need<BOT)y=page();
+    y=sec(y,a.altasTitulo||"Altas para el próximo mes",`${n} centros`);const cw=(R-L-10)/2;
+    a.altas.forEach((s,i)=>{const x=L+(i%2)*(cw+10),yy=y-Math.floor(i/2)*16;fill(TL);doc.roundedRect(x,Y(yy+10),cw,13,3,3,"F");fill(TEAL);doc.circle(x+8,Y(yy+3.5),2,"F");col(DARK);font("normal",8.5);doc.text(s,x+16,Y(yy));});
+    y-=rows*16+4;col(GREY);font("normal",7.5);
+    const nt=doc.splitTextToSize("Cada alta se factura completa en su mes de entrada, aunque queden pocos días: los mensajes y minutos no consumidos se acumulan para el mes siguiente. La IA de voz se factura a 50 € el primer mes y a 75 € a partir del segundo.",R-L);
+    doc.text(nt,L,Y(y));y-=nt.length*10+18;}
+  // Consumo por centro
+  const cx=[["CENTRO",L+8,"left"],["RECORDAT.",L+214,"right"],["RESPUESTAS",L+266,"right"],["NO PRES.",L+308,"right"],["TOTAL MSJ.",L+358,"right"],["RECARGAS",L+404,"right"],["LLAMADAS",L+448,"right"],["MIN. VOZ",R-8,"right"]];
+  const th=y2=>{fill(DARK);doc.roundedRect(L,Y(y2+12),R-L,20,4,4,"F");col([255,255,255]);font("bold",6.5);cx.forEach(([k,x,al])=>doc.text(k,x,Y(y2),{align:al}));};
+  if(y-80<BOT)y=page();y=sec(y,"Consumo por centro","Mensajes = recordatorios + respuestas + avisos de no presentado");th(y);y-=21;
+  const line=(c,i,bold)=>{if(i%2&&!bold){fill([247,248,246]);doc.rect(L,Y(y+8.5),R-L,12.5,"F");}col(DARK);font(bold?"bold":"normal",7.5);
+    const v=[doc.splitTextToSize(c.n,165)[0],annFmt(c.rec),annFmt(c.resp),annFmt(c.np),annFmt(c.rec+c.resp+c.np),c.rcg?annFmt(c.rcg):"–",c.ll?annFmt(c.ll):"–",c.ll?annDec(c.min):"–"];
+    cx.forEach(([k,x,al],j)=>{if(j===4&&!bold)font("bold",7.5);else font(bold?"bold":"normal",7.5);doc.text(String(v[j]),x,Y(y),{align:al});});y-=12.5;};
+  a.centros.forEach((c,i)=>{if(y-12.5<BOT){y=page();th(y);y-=21;}line(c,i,false);});
+  if(y-22<BOT){y=page();}doc.setDrawColor(...DARK);doc.setLineWidth(.8);doc.line(L,Y(y+7),R,Y(y+7));y-=4;
+  line({n:"TOTAL",rec:t.rec,resp:t.resp,np:t.np,rcg:t.rcg,ll:t.ll,min:t.min},0,true);
+}
+/* ANEXO-FIN */
 
 /* PDF de factura (mismo diseño que la F26002) */
 function buildPdf(d){
@@ -427,6 +523,7 @@ function buildPdf(d){
   col(DARK);font("bold",10.5);doc.text((c.iban||"").replace(/\s/g,"").replace(/(.{4})/g,"$1 ").trim(),L+16,Y(by-33-pay.length*11-8));
   y=top-Math.max(rightH,leftH)-6;
   if(nls.length){col(GREY);font("normal",8.5);doc.text(nls,L,Y(y));}
+  drawAnnex(doc,d,{W,H,L,R,DARK,TEAL,TL,GREY,fill,col,font,Y});
   const np=doc.getNumberOfPages();
   for(let p=1;p<=np;p++){doc.setPage(p);fill(DARK);doc.rect(0,H-48,W,48,"F");fill(TEAL);doc.rect(W*.65,H-51,W*.35,3,"F");col([255,255,255]);font("normal",7.5);
     doc.text(`${d.number} · ${eurP(t.total)} · Vencimiento ${fdate(d.due)}`,L,Y(20));doc.text([c.web,c.email].filter(Boolean).join(" · "),W/2+30,Y(20),{align:"center"});doc.text(`Pág. ${p} de ${np}`,R,Y(20),{align:"right"});}
