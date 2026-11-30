@@ -427,7 +427,7 @@ function buildAnnex({mov,voz,altas,altasTitulo,periodo,consumo}){
   centros.forEach(c=>{c.min=Math.round(c.min*100)/100;if(c.ll)vozCentros++;if(!c.ext)delete c.ext;});
   const known=Object.keys(C);
   const alt=String(altas||"").split(/\n|,/).map(s=>s.trim()).filter(Boolean).map(s=>{const k=annKey(s);const hit=known.filter(x=>x===k||x.includes(k)).sort((a,b)=>a.length-b.length)[0];
-    return hit?C[hit].n:s.replace(/\b\p{L}/gu,m=>m.toUpperCase());});
+    return hit?C[hit].n:(s===s.toLowerCase()?s.replace(/(^|\s)(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()):s);});
   return {periodo:periodo||"",desde:d0,hasta:d1,centros,recargas:recargas.sort((a,b)=>iso(a.f).localeCompare(iso(b.f))),altas:[...new Set(alt)],altasTitulo:altasTitulo||"",vozCentros,consumo:!!consumo};
 }
 function annexTotals(a){const t={rec:0,resp:0,np:0,rcg:0,rcgN:0,ll:0,min:0};for(const c of a.centros||[])for(const k in t)t[k]+=+c[k]||0;t.msg=t.rec+t.resp+t.np;return t;}
