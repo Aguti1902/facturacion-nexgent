@@ -441,8 +441,8 @@ function drawAnnex(doc,d,K){const a=d.annex;if(!a||!(a.centros||[]).length)retur
   col(GREY);font("normal",9.5);const per=[a.periodo,a.desde&&a.hasta?`del ${fdate(a.desde)} al ${fdate(a.hasta)}`:""].filter(Boolean).join(" · ");
   doc.text(`Factura ${d.number}${per?" · "+per:""}`,L,Y(y-24));y-=50;
   const kp=a.consumo?[["CENTROS CON ACTIVIDAD",annFmt(a.centros.length),""],["MENSAJES CONSUMIDOS",annFmt(t.msg),"1 mensaje = 1 crédito"],["RECARGAS",annFmt(t.rcgN),annFmt(t.rcg)+" créditos"],["LLAMADAS IA DE VOZ",annFmt(t.ll),annDec(t.min)+" min · "+annFmt(a.vozCentros||0)+" centros"]]
-    :[["CENTROS ACTIVOS",annFmt(a.centros.length),""],["RECARGAS",annFmt(t.rcgN),"en el periodo"],["CRÉDITOS RECARGADOS",annFmt(t.rcg),"1.000 créditos por recarga"],["ALTAS",annFmt((a.altas||[]).length),a.altasTitulo?a.altasTitulo.split("·")[0].trim():""]];
-  const bw=(R-L-30)/4;kp.forEach(([k,v,s],i)=>{const x=L+i*(bw+10);fill(i===1?DARK:TL);doc.roundedRect(x,Y(y),bw,52,6,6,"F");col(i===1?TEAL:GREY);font("bold",6.5);doc.text(k,x+10,Y(y-14));if(s)s=doc.splitTextToSize(s,bw-16)[0];
+    :[["RECARGAS",annFmt(t.rcgN),"en el periodo"],["CRÉDITOS RECARGADOS",annFmt(t.rcg),"1.000 créditos por recarga"],["ALTAS",annFmt((a.altas||[]).length),a.altasTitulo?a.altasTitulo.split("·")[0].trim():""]];
+  const bw=(R-L-10*(kp.length-1))/kp.length;kp.forEach(([k,v,s],i)=>{const x=L+i*(bw+10);fill(i===1?DARK:TL);doc.roundedRect(x,Y(y),bw,52,6,6,"F");col(i===1?TEAL:GREY);font("bold",6.5);doc.text(k,x+10,Y(y-14));if(s)s=doc.splitTextToSize(s,bw-16)[0];
     col(i===1?[255,255,255]:DARK);font("bold",14);doc.text(v,x+10,Y(y-32));if(s){col(i===1?[200,220,222]:GREY);font("normal",7);doc.text(s,x+10,Y(y-44));}});
   y-=72;
   // Recargas
